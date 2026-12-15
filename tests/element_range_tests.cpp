@@ -17,11 +17,23 @@ namespace {
   static_assert(std::ranges::sized_range<const ConstRange>);
   static_assert(std::ranges::borrowed_range<MutableRange>);
   static_assert(!std::ranges::borrowed_range<ConstRange>);
+  // begin()/end() of a temporary const range would dangle, so they are deleted.
+  template <typename Range>
+  concept HasBegin =
+      requires(Range&& range) { std::forward<Range>(range).begin(); };
+  template <typename Range>
+  concept HasEnd =
+      requires(Range&& range) { std::forward<Range>(range).end(); };
+  static_assert(HasBegin<ConstRange&> && HasEnd<const ConstRange&>);
+  static_assert(!HasBegin<ConstRange> && !HasEnd<ConstRange>);
+  static_assert(!HasBegin<const ConstRange> && !HasEnd<const ConstRange>);
+  static_assert(!HasBegin<WeakRange> && !HasEnd<WeakRange>);
+  static_assert(HasBegin<MutableRange>);
   static_assert(std::is_same_v<decltype(*std::declval<MutableRange>().begin()),
                                const std::shared_ptr<int>&>);
-  static_assert(std::is_same_v<decltype(*std::declval<ConstRange>().begin()),
+  static_assert(std::is_same_v<decltype(*std::declval<ConstRange&>().begin()),
                                const std::shared_ptr<const int>>);
-  static_assert(std::is_same_v<decltype(*std::declval<WeakRange>().begin()),
+  static_assert(std::is_same_v<decltype(*std::declval<WeakRange&>().begin()),
                                const std::weak_ptr<const int>>);
   static_assert(
       std::is_same_v<decltype(std::declval<adm::BlockFormatsRange<int>>()[0]),
@@ -79,7 +91,8 @@ TEST_CASE("element_ranges_allow_empty_containers") {
   REQUIRE(range.begin() == range.end());
   REQUIRE(std::distance(range.begin(), range.end()) == 0);
   REQUIRE(std::ranges::equal(range, elements));
-  REQUIRE(ConstRange{}.begin() == ConstRange{}.end());
+  const ConstRange emptyRange{};
+  REQUIRE(emptyRange.begin() == emptyRange.end());
   REQUIRE(WeakRange{}.empty());
   REQUIRE(MutableRange{}.empty());
 }
